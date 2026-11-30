@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.TriMetric" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#101312</item>
+        <item name="android:navigationBarColor">#101312</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#C6F04A</item>
+    </style>
+</resources>
