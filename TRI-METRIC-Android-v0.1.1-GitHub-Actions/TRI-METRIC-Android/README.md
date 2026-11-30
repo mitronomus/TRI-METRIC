@@ -1,4 +1,13 @@
-# TRI-METRIC Android — foundation v0.1.0
+# TRI-METRIC Android — v0.2.0
+
+Independent, offline-first sports health and performance analytics app. This product has its own platform identity; its visual language uses a geometric white/lime V mark, black/graphite surfaces, and restrained high-contrast typography.
+
+## v0.2.0 visual refresh
+- Updated app header with a custom geometric V mark and TRI-METRIC wordmark.
+- Refined black, graphite, white and acid-lime palette.
+- Increased visual hierarchy and card rounding while preserving the existing local-first architecture and Health Connect / screenshot OCR flows.
+- Android version: `0.2.0` (versionCode 2).
+
 
 Native Android project scaffold built with Kotlin + Jetpack Compose. The product direction is offline-first: observations are stored in a Room database on the phone. No account, cloud sync, analytics SDK, or remote OCR endpoint is configured.
 

@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,9 +43,10 @@ import com.trimetric.app.importer.ScreenshotOcr
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val Lime = Color(0xFFC6F04A)
-private val Bg = Color(0xFF101312)
-private val SurfaceDark = Color(0xFF1B211D)
+private val Lime = Color(0xFFC2F500)
+private val Bg = Color(0xFF080A09)
+private val SurfaceDark = Color(0xFF171C19)
+private val SurfaceRaised = Color(0xFF202722)
 private val Muted = Color(0xFF9AA39B)
 
 class MainActivity : ComponentActivity() {
@@ -113,15 +117,22 @@ private fun TriMetricApp() {
                 item {
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("TRI-METRIC", color = Lime, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text(selectedTab.uppercase(Locale.getDefault()), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                            BrandMark(Modifier.size(43.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("TRI-METRIC", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
+                                Text("HEALTH  /  RECOVERY  /  PERFORMANCE", color = Lime, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            }
                         }
-                        Text("LOCAL MODE", color = Muted, fontSize = 10.sp)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("LOCAL MODE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                            Text("PRIVATE BY DESIGN", color = Muted.copy(alpha = 0.72f), fontSize = 7.sp, letterSpacing = 0.6.sp)
+                        }
                     }
+                    Text(selectedTab.uppercase(Locale.getDefault()), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                 }
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(22.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(24.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("СЕГОДНЯ", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                             Text("Данные собираются", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -221,8 +232,31 @@ private fun TriMetricApp() {
 }
 
 @Composable
+private fun BrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        fun polygon(points: List<Pair<Float, Float>>, color: Color) {
+            val path = Path().apply {
+                points.forEachIndexed { index, point ->
+                    val x = point.first * w
+                    val y = point.second * h
+                    if (index == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            drawPath(path, color = color, style = Fill)
+        }
+        // Three-part angular V mark, using the white/lime geometry of the supplied brand reference.
+        polygon(listOf(0.04f to 0.12f, 0.34f to 0.12f, 0.49f to 0.55f, 0.36f to 0.78f), Color.White)
+        polygon(listOf(0.47f to 0.53f, 0.76f to 0.05f, 0.99f to 0.05f, 0.54f to 0.64f), Lime)
+        polygon(listOf(0.53f to 0.67f, 0.88f to 0.24f, 0.65f to 0.80f, 0.39f to 0.80f), Color.White)
+    }
+}
+
+@Composable
 private fun MetricTile(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Column(modifier.background(Color(0xFF252D27), RoundedCornerShape(14.dp)).padding(12.dp)) {
+    Column(modifier.background(SurfaceRaised, RoundedCornerShape(16.dp)).padding(12.dp)) {
         Text(label, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.Bottom) { Text(value, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(3.dp)); Text(unit, color = Muted, fontSize = 10.sp) }
     }
