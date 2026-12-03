@@ -91,8 +91,10 @@ def extract_database(adb: str, serial: str, output_dir: Path) -> list[Path]:
     return extracted
 
 
-def read_and_validate_rows(database_path: Path, snapshot_files: list[Path]) -> tuple[list[dict[str, object]], int]:
-    with tempfile.TemporaryDirectory(prefix="tri-metric-check-") as temporary:
+def read_and_validate_rows(
+    snapshot_files: list[Path], temporary_root: Path | None = None
+) -> tuple[list[dict[str, object]], int]:
+    with tempfile.TemporaryDirectory(prefix="tri-metric-check-", dir=temporary_root) as temporary:
         snapshot_dir = Path(temporary)
         for source in snapshot_files:
             shutil.copy2(source, snapshot_dir / source.name)
@@ -170,8 +172,7 @@ def main() -> int:
     serial = choose_device(arguments.adb, arguments.serial)
     print(f"Останавливаю {PACKAGE} на устройстве {serial}…")
     extracted_files = extract_database(arguments.adb, serial, output_dir)
-    database_path = output_dir / DATABASE_NAME
-    records, user_version = read_and_validate_rows(database_path, extracted_files)
+    records, user_version = read_and_validate_rows(extracted_files)
 
     backup = {
         "format": BACKUP_FORMAT,
