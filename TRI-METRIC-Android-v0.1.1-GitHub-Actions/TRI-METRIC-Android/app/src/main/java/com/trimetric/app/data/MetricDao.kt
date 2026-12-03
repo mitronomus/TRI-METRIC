@@ -19,4 +19,31 @@ interface MetricDao {
 
     @Query("SELECT COUNT(*) FROM metric_observations")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM metric_observations ORDER BY id")
+    suspend fun getAllForBackup(): List<MetricEntity>
+
+    @Query("DELETE FROM metric_observations")
+    suspend fun deleteAll()
+
+    @Insert
+    suspend fun insertAllStrict(items: List<MetricEntity>)
+
+    @androidx.room.Transaction
+    suspend fun restoreAll(items: List<MetricEntity>) {
+        deleteAll()
+        insertAllStrict(items)
+    }
+
+    @androidx.room.Transaction
+    suspend fun mergeBackup(items: List<MetricEntity>): BackupMergeResult {
+        val plan = MetricBackupMergePlanner.plan(items, getAllForBackup())
+        if (plan.conflicts.isNotEmpty()) {
+            return BackupMergeResult.Conflicts(plan.conflicts)
+        }
+        if (plan.additions.isNotEmpty()) {
+            insertAllStrict(plan.additions.map { it.copy(id = 0, rawText = null) })
+        }
+        return BackupMergeResult.Merged(plan.additions.size, plan.duplicateCount)
+    }
 }

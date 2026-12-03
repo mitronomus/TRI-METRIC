@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Sync
@@ -36,6 +37,9 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import com.trimetric.app.data.MetricEntity
+import com.trimetric.app.data.BackupMergeResult
+import com.trimetric.app.data.MetricBackup
+import com.trimetric.app.data.MetricBackupRepository
 import com.trimetric.app.data.TriMetricDatabase
 import com.trimetric.app.health.HealthConnectRepository
 import com.trimetric.app.health.BackgroundSyncScheduler
@@ -71,7 +75,10 @@ private fun TriMetricApp() {
     var chosenUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var sourceOverride by remember { mutableStateOf("WHOOP") }
     var isScanning by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<MetricBackup?>(null) }
+    var isBackupBusy by remember { mutableStateOf(false) }
     val ocr = remember { ScreenshotOcr() }
+    val backupRepository = remember { MetricBackupRepository(dao) }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -93,6 +100,44 @@ private fun TriMetricApp() {
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
         status = if (granted.containsAll(HealthConnectRepository.permissions)) { BackgroundSyncScheduler.schedule(context); "Доступ Health Connect предоставлен. Фоновая проверка запланирована." } else "Разрешены не все категории данных"
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isBackupBusy = true
+                try {
+                    val output = requireNotNull(context.contentResolver.openOutputStream(uri))
+                    val count = backupRepository.exportTo(output)
+                    status = "Экспортировано измерений: $count. Исходный текст OCR не включён."
+                } catch (e: Exception) {
+                    status = "Не удалось создать резервную копию: ${e.localizedMessage ?: "ошибка файла"}"
+                } finally {
+                    isBackupBusy = false
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isBackupBusy = true
+                try {
+                    val input = requireNotNull(context.contentResolver.openInputStream(uri))
+                    pendingBackup = backupRepository.readBackup(input)
+                    status = "Проверена резервная копия: ${pendingBackup?.records?.size ?: 0} измерений. Выбери режим импорта."
+                } catch (e: Exception) {
+                    status = "Резервная копия не прочитана: ${e.localizedMessage ?: "неверный формат"}"
+                } finally {
+                    isBackupBusy = false
+                }
+            }
+        }
     }
 
     MaterialTheme(
@@ -173,6 +218,34 @@ private fun TriMetricApp() {
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Sync, null); Spacer(Modifier.width(8.dp)); Text("Синхронизировать последние 30 дней") }
                 }
+                item {
+                    Text("ЛОКАЛЬНАЯ РЕЗЕРВНАЯ КОПИЯ", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Экспортируй измерения в JSON или восстанови их из файла. Исходный текст OCR в копию не попадает.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { exportBackupLauncher.launch("tri-metric-backup.json") },
+                                    enabled = !isBackupBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Download, null)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Экспорт")
+                                }
+                                OutlinedButton(
+                                    onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                                    enabled = !isBackupBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.UploadFile, null)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Импорт")
+                                }
+                            }
+                        }
+                    }
+                }
                 if (isScanning) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Lime) }
                 parsed?.let { result ->
                     item {
@@ -227,6 +300,70 @@ private fun TriMetricApp() {
                     Spacer(Modifier.height(12.dp))
                 }
             }
+        }
+        pendingBackup?.let { backup ->
+            AlertDialog(
+                onDismissRequest = { if (!isBackupBusy) pendingBackup = null },
+                title = { Text("Импорт резервной копии") },
+                text = {
+                    Text("В файле ${backup.records.size} измерений. Полное восстановление заменит локальные измерения. Объединение добавит только новые записи. rawText не восстанавливается.")
+                },
+                confirmButton = {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isBackupBusy = true
+                                    try {
+                                        backupRepository.restore(backup)
+                                        status = "Восстановлено измерений: ${backup.records.size}"
+                                        pendingBackup = null
+                                    } catch (e: Exception) {
+                                        status = "Восстановление отменено: ${e.localizedMessage ?: "ошибка базы"}"
+                                    } finally {
+                                        isBackupBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !isBackupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Полное восстановление") }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    isBackupBusy = true
+                                    try {
+                                        when (val result = backupRepository.merge(backup)) {
+                                            is BackupMergeResult.Merged -> {
+                                                status = "Добавлено: ${result.addedCount}, уже существовало: ${result.duplicateCount}"
+                                                pendingBackup = null
+                                            }
+                                            is BackupMergeResult.Conflicts -> {
+                                                status = "Импорт не выполнен: ${result.sourceRecordIds.size} существующих записей отличаются от файла"
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        status = "Объединение отменено: ${e.localizedMessage ?: "ошибка базы"}"
+                                    } finally {
+                                        isBackupBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !isBackupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Объединить без повторов") }
+                        TextButton(
+                            onClick = { pendingBackup = null },
+                            enabled = !isBackupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Отмена") }
+                    }
+                },
+                dismissButton = null
+            )
         }
     }
 }
