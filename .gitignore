@@ -1,0 +1,11 @@
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.db
+*.db-wal
+*.db-shm
+tri-metric-backup*.json
+tri-metric-debug-recovery.json
