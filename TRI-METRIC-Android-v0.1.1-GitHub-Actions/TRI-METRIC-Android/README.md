@@ -1,4 +1,4 @@
-# TRI-METRIC Android — v0.2.0
+# TRI-METRIC Android — v0.3.0 stabilization build
 
 Independent, offline-first sports health and performance analytics app. This product has its own platform identity; its visual language uses a geometric white/lime V mark, black/graphite surfaces, and restrained high-contrast typography.
 
@@ -6,7 +6,9 @@ Independent, offline-first sports health and performance analytics app. This pro
 - Updated app header with a custom geometric V mark and TRI-METRIC wordmark.
 - Refined black, graphite, white and acid-lime palette.
 - Increased visual hierarchy and card rounding while preserving the existing local-first architecture and Health Connect / screenshot OCR flows.
-- Android version: `0.2.0` (versionCode 2).
+- Base visual version: `0.2.0` (versionCode 2).
+
+This stabilization branch advances the Android version to `0.3.0` (versionCode 3). The application ID remains `com.trimetric.app`.
 
 
 Native Android project scaffold built with Kotlin + Jetpack Compose. The product direction is offline-first: observations are stored in a Room database on the phone. No account, cloud sync, analytics SDK, or remote OCR endpoint is configured.
@@ -19,6 +21,7 @@ Native Android project scaffold built with Kotlin + Jetpack Compose. The product
 - WorkManager periodic sync entry point (6-hour cadence). Background reads require the additional Health Connect background-read permission and device support; Android may defer work. A scheduled job is not a guarantee of immediate sync.
 - Screenshot picker + bundled ML Kit Text Recognition, processed on-device.
 - OCR preview and explicit confirmation before saving. If the screenshot does not provide a measurement timestamp, `measuredAt` stays null; import time is stored separately.
+- Local, versioned JSON backup and restore for all measurement fields except private OCR `rawText`. Import supports full restore and merge. Merge skips exact duplicates and stops without writing if an existing source record has different values.
 - Source adapter contract for future WHOOP, Garmin, Oura, archive, and FIT integrations.
 
 ## Not implemented yet (do not treat as connected)
@@ -27,13 +30,21 @@ Native Android project scaffold built with Kotlin + Jetpack Compose. The product
 - ZIP/CSV/FIT archive import UI and historical backfill. Existing user exports should be connected in the next milestone, preserving original timestamps and source IDs.
 - Full OCR field dictionaries, date extraction, unit normalization, confidence calibration, and image retention controls. Current parser is a first-pass English-label prototype; OCR results must be checked.
 - Production-grade analytics, baselines, recovery scores, and recommendations. Dashboard deliberately shows dashes until real data is available.
-- APK signing and Play Store release configuration.
+- Play Store release configuration and production release publication.
 
 ## Build
 
-Open this folder in Android Studio (recent stable version), allow Gradle sync, and install on an Android 9+ device. The project uses compileSdk 36, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, and JDK 17. Android SDK Platform 36 and compatible Build Tools must be installed in Android Studio SDK Manager.
+Open this folder in Android Studio (recent stable version), allow Gradle sync, and install on an Android 9+ device. The project uses Gradle Wrapper 8.13, compileSdk 36, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, and JDK 17. Android SDK Platform 36 and compatible Build Tools must be installed in Android Studio SDK Manager. From this directory, run `./gradlew :app:testDebugUnitTest :app:assembleDebug` or `gradlew.bat :app:testDebugUnitTest :app:assembleDebug` on Windows.
 
-This workspace did not have Android SDK or Gradle installed, so an APK could not be compiled or device-tested here. Treat this as a source project foundation, not a ready-to-install APK.
+The Gradle Wrapper pins the Gradle distribution. The build still requires a JDK 17 installation and Android SDK Platform 36.
+
+## Local data backup
+
+Use the **Локальная резервная копия** controls in the app to create or restore a JSON file through Android's system file picker. The format is versioned independently of the Room schema. It preserves metric keys, numeric values, units, measurement and import timestamps, source IDs, sources, and confidence. It deliberately omits `rawText`.
+
+Full restore replaces the app's current measurements after confirmation. Merge adds records with new `(source, sourceRecordId)` keys. Identical existing records are skipped. If a matching key has any different portable field, the merge stops without inserting any records. See `ADB_DEBUG_DATABASE_RECOVERY_RU.md` before changing the signing certificate of an installed debug build.
+
+Room schema JSON is exported to `app/schemas/`. Keep each generated schema in version control. When the entity schema changes, increment the database version, add explicit `Migration` paths, and test upgrades from every supported schema. Do not use destructive migration fallback for user data.
 
 ## Health Connect notes
 
@@ -47,10 +58,10 @@ This workspace did not have Android SDK or Gradle installed, so an APK could not
 - Database remains in app-private local storage.
 - OCR runs on-device using the bundled ML Kit model.
 - No screenshot is uploaded. This prototype stores extracted text for audit but does not copy the image into the database.
-- Before production, add encrypted database/backup policy, user-controlled export/delete, biometric app lock, and a clear permission/data-use screen.
+- Backups are plain JSON selected and saved by the user. Protect the file as private health data. A database encryption policy, user-controlled deletion, biometric app lock, and a fuller permission/data-use screen remain future work.
 
 ## Cloud APK build (GitHub Actions)
 
-A workflow is included at `.github/workflows/build-apk.yml`. Upload this project to a GitHub repository; every push to `main`/`master` builds `app-debug.apk` and uploads it as the `TRI-METRIC-debug-apk` artifact. You can also start it from the repository's **Actions** tab using **Run workflow**. See `BUILD_APK_GITHUB_RU.md` for step-by-step Russian instructions.
+A workflow is included at `.github/workflows/build-apk.yml`. Pushes to `main` build the debug APK with Gradle Wrapper and run local unit tests. You can also start the workflow from the repository's **Actions** tab. See `BUILD_APK_GITHUB_RU.md` for instructions.
 
-The workflow currently creates a debug APK for testing. It is not a Play Store release and uses the runner's debug signing key; stable in-place upgrades require configuring a persistent release keystore securely in GitHub Secrets.
+The default workflow builds the debug APK. An optional manual input can build a separately signed release APK when the four `TRI_METRIC_RELEASE_*` GitHub Secrets are configured. It does not publish the release APK. The debug signing key and release key remain separate. Do not install a differently signed APK over an existing installation until its certificate and database backup have been checked.

@@ -2,6 +2,12 @@ name: Build TRI-METRIC APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: Build a release-signed APK using configured GitHub Secrets
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -25,16 +31,50 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platforms;android-36 build-tools;36.0.0'
+          packages: 'platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+
+      - name: Set up Python for database recovery tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test ADB database recovery helper
+        run: python -m unittest discover -s tools -p 'test_*.py'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
 
-      - name: Build APK
+      - name: Run unit tests and build debug APK
         working-directory: TRI-METRIC-Android-v0.1.1-GitHub-Actions/TRI-METRIC-Android
-        run: gradle --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Prepare release keystore
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.TRI_METRIC_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.TRI_METRIC_RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.TRI_METRIC_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.TRI_METRIC_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_KEYSTORE_BASE64" || { echo "Missing TRI_METRIC_RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$RELEASE_STORE_PASSWORD" || { echo "Missing TRI_METRIC_RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$RELEASE_KEY_ALIAS" || { echo "Missing TRI_METRIC_RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$RELEASE_KEY_PASSWORD" || { echo "Missing TRI_METRIC_RELEASE_KEY_PASSWORD"; exit 1; }
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tri-metric-release.jks"
+          test -s "$RUNNER_TEMP/tri-metric-release.jks"
+
+      - name: Build release APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release }}
+        working-directory: TRI-METRIC-Android-v0.1.1-GitHub-Actions/TRI-METRIC-Android
+        env:
+          TRI_METRIC_RELEASE_STORE_FILE: ${{ runner.temp }}/tri-metric-release.jks
+          TRI_METRIC_RELEASE_STORE_PASSWORD: ${{ secrets.TRI_METRIC_RELEASE_STORE_PASSWORD }}
+          TRI_METRIC_RELEASE_KEY_ALIAS: ${{ secrets.TRI_METRIC_RELEASE_KEY_ALIAS }}
+          TRI_METRIC_RELEASE_KEY_PASSWORD: ${{ secrets.TRI_METRIC_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

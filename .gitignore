@@ -9,3 +9,6 @@ local.properties
 *.db-shm
 tri-metric-backup*.json
 tri-metric-debug-recovery.json
+tools/.test-tmp/
+__pycache__/
+*.py[cod]
